@@ -36,6 +36,16 @@ def authenticate() -> str:
         raise RuntimeError(f"Empty response from {AUTH_URL} (status {resp.status_code})")
     resp.raise_for_status()
 
+    content_type = resp.headers.get("Content-Type", "")
+    if "text/html" in content_type:
+        raise RuntimeError(
+            f"Auth endpoint returned HTML instead of JSON — wrong URL in TC_AUTH_JSON.\n"
+            f"URL used: {AUTH_URL}\n"
+            f"Try changing the 'url' in TC_AUTH_JSON to end with "
+            f"'/admin/api/authentication/authenticate' instead of '/api/authentication/authenticate'.\n"
+            f"Content-Type: {content_type}"
+        )
+
     # TC returns the token as the "auth-token" response header (primary path).
     token = resp.headers.get("auth-token") or resp.headers.get("Auth-Token")
 
@@ -48,12 +58,10 @@ def authenticate() -> str:
                 or data.get("authToken")
                 or data.get("auth-token")
             )
-            # Last resort: bare string response (token is the whole body).
             if not token and isinstance(data, str):
                 token = data.strip().strip('"')
         except ValueError:
-            # Non-JSON body — try treating the whole body as the token.
-            token = resp.text.strip().strip('"')
+            pass
 
     if not token:
         raise RuntimeError(
