@@ -25,8 +25,17 @@ def authenticate() -> str:
         "micrositeId": MICROSITE_ID,
     }
     resp = requests.post(AUTH_URL, json=payload, timeout=30)
+    print(f"Auth status: {resp.status_code} | Content-Type: {resp.headers.get('Content-Type')}")
+    if not resp.text or not resp.text.strip():
+        raise RuntimeError(f"Empty response body from {AUTH_URL} (status {resp.status_code})")
     resp.raise_for_status()
-    data = resp.json()
+    try:
+        data = resp.json()
+    except ValueError as exc:
+        raise RuntimeError(
+            f"Non-JSON response (status {resp.status_code}): {resp.text[:300]!r}"
+        ) from exc
+
     token = data.get("token") or data.get("authToken")
     if not token:
         raise RuntimeError(f"No token in auth response keys: {list(data.keys())}")
