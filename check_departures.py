@@ -82,24 +82,42 @@ def get_headers(token: str) -> dict:
 
 
 def fetch_holiday_packages(token: str) -> list:
-    """Fetch all packages from TC list endpoint.
+    """Fetch all packages from TC list endpoint with pagination."""
+    all_packages = []
+    page = 0
+    while True:
+        url = f"{BASE_URL}/package/{MICROSITE_ID}"
+        params = {"page": page, "size": 100}
+        resp = requests.get(url, headers=get_headers(token), params=params, timeout=60)
+        resp.raise_for_status()
+        data = resp.json()
 
-    TC's list API returns only future-departure packages.  Past-departure
-    packages are excluded, which is fine here: we classify by departure date
-    and the list endpoint already tells us which packages are upcoming vs. not.
-    """
-    url = f"{BASE_URL}/package/{MICROSITE_ID}"
-    resp = requests.get(url, headers=get_headers(token), timeout=60)
-    print(f"Package list status: {resp.status_code}")
-    resp.raise_for_status()
-    data = resp.json()
-    if isinstance(data, list):
-        return data
-    # TC standard response: {"pagination": {...}, "package": [...]}
-    for key in ("package", "packages", "holidayPackages", "items", "content"):
-        if isinstance(data.get(key), list):
-            return data[key]
-    return []
+        # Extract package list from response
+        if isinstance(data, list):
+            batch = data
+            pagination = {}
+        else:
+            batch = None
+            for key in ("package", "packages", "holidayPackages", "items", "content"):
+                if isinstance(data.get(key), list):
+                    batch = data[key]
+                    break
+            batch = batch or []
+            pagination = data.get("pagination") or {}
+
+        all_packages.extend(batch)
+        print(f"Page {page}: fetched {len(batch)} packages (total so far: {len(all_packages)}) | pagination: {pagination}")
+
+        # Stop if no more pages
+        total = pagination.get("total") or pagination.get("totalElements") or pagination.get("totalCount")
+        if not batch or (total and len(all_packages) >= total):
+            break
+        # Also stop if batch was smaller than requested (last page)
+        if len(batch) < 100:
+            break
+        page += 1
+
+    return all_packages
 
 
 def fetch_package_detail(token: str, pkg_id) -> dict:
