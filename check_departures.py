@@ -157,6 +157,11 @@ def main():
     packages = fetch_holiday_packages(token)
     print(f"Fetched {len(packages)} packages from {BASE_URL}/package/{MICROSITE_ID}")
 
+    if packages:
+        sample = packages[0]
+        print(f"Sample package keys: {list(sample.keys())}")
+        print(f"Sample active={sample.get('active')!r} visible={sample.get('visible')!r}")
+
     rows = []
     for pkg in packages:
         if not (pkg.get("active") is True and pkg.get("visible") is True):
