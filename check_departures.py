@@ -1,24 +1,30 @@
 import csv
 import datetime
+import json
 import os
 import requests
 
-BASE_URL = os.environ["TC_BASE_URL"].rstrip("/")
-USERNAME = os.environ["TC_USERNAME"]
-PASSWORD = os.environ["TC_PASSWORD"]
-MICROSITE_ID = os.environ["TC_MICROSITE_ID"]
+AUTH_CONFIG = json.loads(os.environ["TC_AUTH_JSON"])
+AUTH_URL = AUTH_CONFIG["url"].rstrip("/")
+USERNAME = AUTH_CONFIG["username"]
+PASSWORD = AUTH_CONFIG["password"]
+MICROSITE_ID = AUTH_CONFIG["micrositeId"]
+
+if AUTH_URL.endswith("/authentication/authenticate"):
+    BASE_URL = AUTH_URL[: -len("/authentication/authenticate")]
+else:
+    BASE_URL = AUTH_URL.rsplit("/", 1)[0]
 
 TODAY = datetime.date.today().isoformat()
 
 
 def authenticate() -> str:
-    url = f"{BASE_URL}/authentication/authenticate"
     payload = {
         "username": USERNAME,
         "password": PASSWORD,
         "micrositeId": MICROSITE_ID,
     }
-    resp = requests.post(url, json=payload, timeout=30)
+    resp = requests.post(AUTH_URL, json=payload, timeout=30)
     resp.raise_for_status()
     data = resp.json()
     token = data.get("token") or data.get("authToken")
@@ -83,7 +89,7 @@ def collect_departure_dates(obj) -> list[str]:
 def main():
     token = authenticate()
     packages = fetch_holiday_packages(token)
-    print(f"Fetched {len(packages)} total packages")
+    print(f"Fetched {len(packages)} total packages from {BASE_URL}")
 
     rows = []
     for pkg in packages:
