@@ -25,10 +25,7 @@ jobs:
 
       - name: Run departure check
         env:
-          TC_BASE_URL: ${{ secrets.TC_BASE_URL }}
-          TC_USERNAME: ${{ secrets.TC_USERNAME }}
-          TC_PASSWORD: ${{ secrets.TC_PASSWORD }}
-          TC_MICROSITE_ID: ${{ secrets.TC_MICROSITE_ID }}
+          TC_AUTH_JSON: ${{ secrets.TC_AUTH_JSON }}
         run: python check_departures.py
 
       - name: Commit updated CSV to repository
