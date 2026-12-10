@@ -2,6 +2,7 @@ import csv
 import datetime
 import json
 import os
+import re
 import requests
 
 AUTH_CONFIG = json.loads(os.environ["TC_AUTH_JSON"])
@@ -162,11 +163,23 @@ def collect_departure_dates(obj) -> list[str]:
     return sorted(set(dates))
 
 
-def classify_status(earliest: str, latest: str, today: str) -> str:
-    if latest < today:
-        return "ALL_PAST_RENEW"
-    if earliest < today:
-        return "HAS_PAST_DATES"
+def make_slug(title: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
+
+
+def tc_package_url(pkg_id, title: str) -> str:
+    from urllib.parse import urlparse
+    domain = urlparse(BASE_URL).netloc
+    slug = make_slug(title)
+    return f"https://{domain}/de/idea/{pkg_id}/{slug}"
+
+
+def classify_status(departure: str, today: str) -> str:
+    if departure < today:
+        return "PAST"
+    soon_limit = (datetime.date.today() + datetime.timedelta(days=30)).isoformat()
+    if departure <= soon_limit:
+        return "SOON"
     return "UPCOMING"
 
 
@@ -194,31 +207,35 @@ def main():
             except Exception as exc:
                 print(f"  Warning: could not fetch detail for {pkg_id}: {exc}")
 
-        if not dates:
+        url = tc_package_url(pkg_id, title)
+        departure = pkg.get("departureDate") or (dates[0] if dates else None)
+        if departure:
+            departure = str(departure)[:10]
+
+        if not departure:
             rows.append({
                 "sort_key": "0000-00-00",
                 "id": pkg_id,
                 "title": title,
-                "earliest_departure": "None",
-                "latest_departure": "None",
+                "url": url,
+                "departure": "None",
                 "status": "NO_DEPARTURES",
                 "checked_on": TODAY,
             })
         else:
-            earliest, latest = dates[0], dates[-1]
             rows.append({
-                "sort_key": earliest,
+                "sort_key": departure,
                 "id": pkg_id,
                 "title": title,
-                "earliest_departure": earliest,
-                "latest_departure": latest,
-                "status": classify_status(earliest, latest, TODAY),
+                "url": url,
+                "departure": departure,
+                "status": classify_status(departure, TODAY),
                 "checked_on": TODAY,
             })
 
     rows.sort(key=lambda r: (r["sort_key"], str(r["id"])))
 
-    fieldnames = ["id", "title", "earliest_departure", "latest_departure", "status", "checked_on"]
+    fieldnames = ["id", "title", "departure", "status", "checked_on"]
     with open("departure_renewal_list.csv", "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
@@ -230,8 +247,8 @@ def main():
 
 
 STATUS_COLOR = {
-    "ALL_PAST_RENEW": "#e53e3e",
-    "HAS_PAST_DATES": "#dd6b20",
+    "PAST": "#e53e3e",
+    "SOON": "#dd6b20",
     "UPCOMING": "#38a169",
     "NO_DEPARTURES": "#718096",
 }
@@ -244,12 +261,14 @@ def write_html(rows: list, today: str) -> None:
             f'<span style="background:{color};color:#fff;padding:2px 8px;'
             f'border-radius:4px;font-size:0.8em;white-space:nowrap">{r["status"]}</span>'
         )
+        link = r.get("url", "")
+        id_cell = f'<a href="{link}" target="_blank" rel="noopener">{r["id"]}</a>' if link else str(r["id"])
+        title_cell = f'<a href="{link}" target="_blank" rel="noopener">{r["title"]}</a>' if link else r["title"]
         return (
             f"<tr>"
-            f"<td>{r['id']}</td>"
-            f"<td>{r['title']}</td>"
-            f"<td>{r['earliest_departure']}</td>"
-            f"<td>{r['latest_departure']}</td>"
+            f"<td>{id_cell}</td>"
+            f"<td>{title_cell}</td>"
+            f"<td>{r['departure']}</td>"
             f"<td>{badge}</td>"
             f"</tr>\n"
         )
@@ -269,15 +288,17 @@ def write_html(rows: list, today: str) -> None:
   th {{ background: #2d3748; color: #fff; padding: 8px 12px; text-align: left; }}
   td {{ padding: 7px 12px; border-bottom: 1px solid #e2e8f0; vertical-align: middle; }}
   tr:hover td {{ background: #f7fafc; }}
+  a {{ color: #2b6cb0; text-decoration: none; }}
+  a:hover {{ text-decoration: underline; }}
 </style>
 </head>
 <body>
 <h1>Departure Renewal List</h1>
-<p class="meta">Updated: {today} &nbsp;|&nbsp; {len(rows)} active &amp; visible packages &nbsp;|&nbsp;
+<p class="meta">Updated: {today} &nbsp;|&nbsp; {len(rows)} active packages &nbsp;|&nbsp;
 <a href="departure_renewal_list.csv">Download CSV</a></p>
 <table>
 <thead><tr>
-  <th>ID</th><th>Title</th><th>Earliest Departure</th><th>Latest Departure</th><th>Status</th>
+  <th>ID</th><th>Title</th><th>Departure</th><th>Status</th>
 </tr></thead>
 <tbody>
 {table_rows}</tbody>
