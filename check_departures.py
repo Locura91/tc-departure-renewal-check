@@ -207,7 +207,68 @@ def main():
         for r in rows:
             writer.writerow({k: r[k] for k in fieldnames})
 
-    print(f"Wrote {len(rows)} active & visible packages to departure_renewal_list.csv")
+    write_html(rows, TODAY)
+    print(f"Wrote {len(rows)} active & visible packages to departure_renewal_list.csv and index.html")
+
+
+STATUS_COLOR = {
+    "ALL_PAST_RENEW": "#e53e3e",
+    "HAS_PAST_DATES": "#dd6b20",
+    "UPCOMING": "#38a169",
+    "NO_DEPARTURES": "#718096",
+}
+
+
+def write_html(rows: list, today: str) -> None:
+    def row_html(r):
+        color = STATUS_COLOR.get(r["status"], "#718096")
+        badge = (
+            f'<span style="background:{color};color:#fff;padding:2px 8px;'
+            f'border-radius:4px;font-size:0.8em;white-space:nowrap">{r["status"]}</span>'
+        )
+        return (
+            f"<tr>"
+            f"<td>{r['id']}</td>"
+            f"<td>{r['title']}</td>"
+            f"<td>{r['earliest_departure']}</td>"
+            f"<td>{r['latest_departure']}</td>"
+            f"<td>{badge}</td>"
+            f"</tr>\n"
+        )
+
+    table_rows = "".join(row_html(r) for r in rows)
+    html = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Departure Renewal List</title>
+<style>
+  body {{ font-family: sans-serif; padding: 1rem 2rem; color: #222; }}
+  h1 {{ font-size: 1.4rem; margin-bottom: 0.2rem; }}
+  .meta {{ color: #666; font-size: 0.85rem; margin-bottom: 1.5rem; }}
+  table {{ border-collapse: collapse; width: 100%; font-size: 0.9rem; }}
+  th {{ background: #2d3748; color: #fff; padding: 8px 12px; text-align: left; }}
+  td {{ padding: 7px 12px; border-bottom: 1px solid #e2e8f0; vertical-align: middle; }}
+  tr:hover td {{ background: #f7fafc; }}
+</style>
+</head>
+<body>
+<h1>Departure Renewal List</h1>
+<p class="meta">Updated: {today} &nbsp;|&nbsp; {len(rows)} active &amp; visible packages &nbsp;|&nbsp;
+<a href="departure_renewal_list.csv">Download CSV</a></p>
+<table>
+<thead><tr>
+  <th>ID</th><th>Title</th><th>Earliest Departure</th><th>Latest Departure</th><th>Status</th>
+</tr></thead>
+<tbody>
+{table_rows}</tbody>
+</table>
+</body>
+</html>
+"""
+    with open("index.html", "w", encoding="utf-8") as f:
+        f.write(html)
 
 
 if __name__ == "__main__":
