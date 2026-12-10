@@ -1,0 +1,40 @@
+name: Daily Departure Date Check
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  check-departures:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Run departure check
+        env:
+          TC_BASE_URL: ${{ secrets.TC_BASE_URL }}
+          TC_USERNAME: ${{ secrets.TC_USERNAME }}
+          TC_PASSWORD: ${{ secrets.TC_PASSWORD }}
+          TC_MICROSITE_ID: ${{ secrets.TC_MICROSITE_ID }}
+        run: python check_departures.py
+
+      - name: Commit updated CSV to repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add departure_renewal_list.csv
+          git diff --staged --quiet || git commit -m "Update daily departure renewal list"
+          git push
